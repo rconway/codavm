@@ -38,6 +38,19 @@ EXT_DOMAIN_NAME = ENV.fetch("CODAVM_EXT_DOMAIN_NAME", "")
 # Ports used by Localcoda tutorials. Forwarded from the host when EXT_DOMAIN_NAME is set.
 PORT_MIN = positive_integer_env("CODAVM_PORT_MIN", 20000)
 PORT_MAX = positive_integer_env("CODAVM_PORT_MAX", 20009)
+NETWORK_PROFILE = ENV.fetch("CODAVM_NETWORK_PROFILE", "normal")
+VIRT_ENGINE = ENV.fetch("CODAVM_VIRT_ENGINE", "sysbox")
+
+unless %w[normal dns ports restricted].include?(NETWORK_PROFILE)
+  abort "CODAVM_NETWORK_PROFILE must be normal, dns, ports or restricted"
+end
+unless %w[docker sysbox].include?(VIRT_ENGINE)
+  abort "CODAVM_VIRT_ENGINE must be docker or sysbox"
+end
+if %w[ports restricted].include?(NETWORK_PROFILE)
+  abort "Use the default nip.io domain for port restrictions" unless EXT_DOMAIN_NAME.empty?
+  abort "Invalid tutorial port range" unless PORT_MIN <= PORT_MAX && PORT_MAX <= 65535
+end
 
 Vagrant.configure("2") do |config|
   # Defaults the machine name to "codavm" instead of Vagrant's "default"
@@ -136,6 +149,8 @@ Vagrant.configure("2") do |config|
   config.vm.provider :virtualbox do |vb, override|
     override.vm.provision "shell", path: "provision.sh", env: {
       "EXT_IP_ADDR" => VBOX_IP,
+      "NETWORK_PROFILE" => NETWORK_PROFILE,
+      "VIRT_ENGINE" => VIRT_ENGINE,
       "EXT_DOMAIN_NAME" => EXT_DOMAIN_NAME,
       "PORT_MIN" => PORT_MIN.to_s,
       "PORT_MAX" => PORT_MAX.to_s,
@@ -147,6 +162,8 @@ Vagrant.configure("2") do |config|
   config.vm.provider :libvirt do |lv, override|
     override.vm.provision "shell", path: "provision.sh", env: {
       "EXT_IP_ADDR" => LIBVIRT_IP,
+      "NETWORK_PROFILE" => NETWORK_PROFILE,
+      "VIRT_ENGINE" => VIRT_ENGINE,
       "EXT_DOMAIN_NAME" => EXT_DOMAIN_NAME,
       "PORT_MIN" => PORT_MIN.to_s,
       "PORT_MAX" => PORT_MAX.to_s,

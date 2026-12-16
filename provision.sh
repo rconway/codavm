@@ -74,11 +74,11 @@ sudo -u "${SSH_USER}" env BRANCH="${LOCALCODA_BRANCH}" bash <<'SCRIPT'
 cd "$HOME/localcoda" && git switch "$BRANCH" ; cd "$HOME"
 SCRIPT
 #
-# Use sysbox as the virtualization engine for localcoda
+VIRT_ENGINE="${VIRT_ENGINE:-sysbox}"
 conf_file="/home/${SSH_USER}/localcoda/backend/cfg/conf"
-sed -i "s/^VIRT_ENGINE=.*/VIRT_ENGINE=sysbox/" "${conf_file}"
-grep -qFx "VIRT_ENGINE=sysbox" "${conf_file}" \
-  || echo "VIRT_ENGINE=sysbox" >>"${conf_file}"
+sed -i "s/^VIRT_ENGINE=.*/VIRT_ENGINE=${VIRT_ENGINE}/" "${conf_file}"
+grep -qFx "VIRT_ENGINE=${VIRT_ENGINE}" "${conf_file}" \
+  || echo "VIRT_ENGINE=${VIRT_ENGINE}" >>"${conf_file}"
 #
 # Set EXT_DOMAIN_NAME: use the caller-supplied domain if given (e.g. a
 # routable DNS domain such as mydomain.com), otherwise derive a nip.io
