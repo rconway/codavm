@@ -32,6 +32,8 @@ The VM can be configured using the following environment variables before starti
 | `CODAVM_EXT_DOMAIN_NAME` | *(none)* | Routable DNS domain (e.g. `mydomain.com`) to use instead of the nip.io domain derived from the guest IP |
 | `CODAVM_PORT_MIN` | `20000` | First Localcoda tutorial port to configure and forward |
 | `CODAVM_PORT_MAX` | `20009` | Last Localcoda tutorial port to configure and forward |
+| `CODAVM_NETWORK_PROFILE` | `normal` | Simulate DNS or connection failures with `dns`, `ports` or `restricted` |
+| `CODAVM_VIRT_ENGINE` | `sysbox` | Localcoda runtime, either `sysbox` or `docker` |
 
  These host environment variables allow to configure aspects such as: the Vagrant machine name, guest hostname, VM resources, guest addresses, and tutorial branch.
 
@@ -64,6 +66,49 @@ vagrant up --provider=libvirt
 ```
 
 Leave `CODAVM_EXT_DOMAIN_NAME` unset to keep using nip.io URLs without forwarding tutorial ports from the host.
+
+### Reproduce a restricted network
+
+To run a new VM with both restrictions and the Docker runtime, leave `CODAVM_EXT_DOMAIN_NAME` unset and run these commands on the host.
+
+```sh
+export CODAVM_NETWORK_PROFILE=restricted
+export CODAVM_VIRT_ENGINE=docker
+vagrant up --provider=libvirt
+vagrant ssh -c 'bash /vagrant/check-network.sh restricted'
+```
+
+The check uses temporary Python containers and one free tutorial port. It tests DNS with and without the inherited search domain and checks the published port from the VM and container. A successful check exits with status zero. You can then [run a tutorial](#run-a-tutorial) as usual.
+
+| Profile | What to expect |
+| --- | --- |
+| `normal` | Use the standard VM resolver and allow containers to reach published ports. |
+| `dns` | Add the search domain `corp.test`. On the Docker bridge, lookups of `xpkg.upbound.io` and `*.nip.io` with that suffix return the loopback address `127.0.0.2`. A pod with `ndots:5` may try this address first. |
+| `ports` | Drop TCP traffic from `docker0` to the guest private IP on the configured tutorial ports. The same URLs remain accessible from the VM and host. Requires the default nip.io domain. |
+| `restricted` | Apply both restrictions. |
+
+The simulation runs entirely inside the guest. It does not intercept TLS or change the host firewall. An incorrect DNS lookup can produce a connection refusal instead of a certificate error. A tutorial that clears the DNS search list with `--dns-search=.` should avoid the incorrect lookup.
+
+To isolate the port restriction in Discovery, use `ports` and wait for IAM to finish. Run this in the tutorial terminal.
+
+```sh
+source ~/.eoepca/state
+path="/realms/${REALM}/.well-known/openid-configuration"
+curl --max-time 6 -o /dev/null -w '%{http_code}\n' "${HTTP_SCHEME}://${KEYCLOAK_HOST}${path}"
+curl --max-time 6 -o /dev/null -w '%{http_code}\n' "${HTTP_SCHEME}://auth.${INGRESS_HOST}${path}"
+```
+
+The public request should time out and the internal request should return 200. The public URL should still open from the Vagrant host. With internal discovery configured in APISIX, the protected catalogue should redirect to login with HTTP 302.
+
+To switch profiles on a running VM, stop any tutorials first. Provisioning restarts Docker. With libvirt, run `vagrant rsync` first to copy any updated scripts into the guest. For example, to remove the restrictions while keeping your selected runtime, run
+
+```sh
+export CODAVM_NETWORK_PROFILE=normal
+vagrant provision
+vagrant ssh -c 'bash /vagrant/check-network.sh normal'
+```
+
+Start a fresh tutorial after changing profiles so that containers pick up the new DNS settings.
 
 ### Configuration - Provider IPs
 
